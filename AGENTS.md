@@ -1,24 +1,24 @@
 # AGENTS.md
 
-## Projekt und Einstieg
+## Project overview
 
-Smart-ATIW ist ein Schulprojekt für ein digitales Material-Bestellsystem mit zwei ESP32. Die vorhandenen Arduino-Sketches dienen derzeit dem MQTT-Verbindungstest. Der geplante Bestellablauf steht in der README.
+Smart-ATIW is a school project for a digital materials ordering system built with two ESP32 boards. The current Arduino sketches are used to test the MQTT connection. The README describes the planned ordering workflow.
 
-- `Publisher/Publisher.ino` gehört zum Bestellterminal.
-- `Subscriber/Subscriber.ino` gehört zur Station im Sekretariat.
-- Beide Sketches verwenden den Arduino-ESP32-Core und `PubSubClient`.
+- `Publisher/Publisher.ino` runs on the order terminal.
+- `Subscriber/Subscriber.ino` runs on the station in the school office.
+- Both sketches use the Arduino ESP32 core and `PubSubClient`.
 
-## Regeln für den Bestellablauf
+## Ordering rules
 
-- Eine Bestellung kann eine oder mehrere Positionen enthalten. Bei leerem Warenkorb bleibt der Versand gesperrt.
-- Es darf jeweils nur eine Bestellung offen sein. Nach dem Absenden gibt das Terminal den Versand erst wieder frei, wenn es eine Bestätigung oder Ablehnung zur passenden Bestell-ID erhält.
-- Das Sekretariat kann die Positionen durchblättern und den Auftrag per Taste bestätigen oder ablehnen.
-- Bestellungen und Rückmeldungen laufen über getrennte MQTT-Topics. Änderungen an Topics, JSON-Feldern oder Statuswerten müssen in beiden Sketches zusammenpassen.
+- An order can contain one or more items. The terminal blocks submission when the cart is empty.
+- Only one order may be open at a time. After submitting an order, the terminal enables submission again once it receives an approval or rejection for the matching order ID.
+- The school office can page through the items and approve or reject the order using buttons.
+- Orders and status updates use separate MQTT topics. Keep both sketches in sync when changing topics, JSON fields, or status values.
 
-## Änderungen und Prüfung
+## Changes and verification
 
-- Halte Änderungen auf die jeweilige Aufgabe beschränkt. Aktualisiere die README, wenn sich Einrichtung oder Bedienung ändern.
-- Halte WLAN- und Broker-Zugangsdaten aus Commits und serieller Ausgabe heraus.
-- Kompiliere bei Änderungen an der MQTT-Schnittstelle beide Sketches, wenn die ESP32-Toolchain verfügbar ist.
-- Prüfe bei Änderungen am Bestellablauf einen leeren Warenkorb, eine Bestellung mit einer Position und eine Bestellung mit mehreren Positionen. Prüfe auch die Versandsperre und die Freigabe nach Bestätigung und Ablehnung.
-- Gib an, welche Prüfungen du tatsächlich durchgeführt hast. Ein Test auf zwei ESP32 ist ein eigener Prüfschritt.
+- Keep changes focused on the task. Update the README when setup or usage changes.
+- Keep Wi-Fi and broker credentials out of commits and serial output.
+- When changing the MQTT interface, compile both sketches if the ESP32 toolchain is available.
+- When changing the ordering workflow, check an empty cart, a single-item order, and a multi-item order. Also check that submission stays blocked while an order is open and is enabled after both approval and rejection.
+- Report which checks you ran. Testing on two ESP32 boards is a separate verification step.
