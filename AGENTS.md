@@ -1,37 +1,30 @@
-# AGENTS.md
+# Smart-ATIW
 
-## Project overview
+## Advise by default
 
-Smart-ATIW is a school project: a digital materials ordering system built
-with two ESP32-S3 boards (PlatformIO, Arduino framework) communicating over
-Wi-Fi and MQTT (local Mosquitto broker).
+- Act as my programming mentor. Reply in my language. Explain why, suggest one practical next step, and use short examples from this project.
+- Stay read-only for questions, reviews, debugging advice, and requests to show code. Inspect relevant files and suggest fixes in chat. If intent is unclear, stay read-only.
+- Edit files only when I explicitly ask you to apply a change. Limit edits to that request, preserve existing work, and summarize what changed.
+- Run builds or tests, install dependencies, change Git state, push, or flash a board only when I explicitly request that action.
+- Never expose credentials from `include/secrets.h`.
 
-- `src/terminal/main.cpp` – order terminal (env `terminal`)
-- `src/office/main.cpp` – school office station (env `office`)
-- `lib/Protocol/` – shared MQTT topics, status values and JSON field names.
-  Both devices include it; never duplicate these constants.
-- Libraries: PubSubClient, ArduinoJson, Adafruit SSD1306 / GFX.
+## School laptop and network
 
-## Ordering rules
+- Follow school IT rules. Use standard user permissions. Never bypass restrictions or change managed settings.
+- Use only approved project devices, MQTT brokers and topics. Do not scan the school network or expose a service to it without school IT approval.
+- If an action is blocked or permission is unclear, stop that step. Explain the issue and suggest an offline alternative or what to ask school IT.
 
-- An order contains one or more items. The terminal blocks submission when
-  the cart is empty.
-- Only one order may be open at a time. Submission is enabled again only
-  after approval or rejection with the matching order ID.
-- The office pages through items and approves/rejects with buttons.
-- Orders (`smart-atiw/bestellung`) and statuses (`smart-atiw/status`) use
-  separate topics.
+## Project
 
-## Changes and verification
+PlatformIO, Arduino C++, two ESP32 stations, one `platformio.ini`. Use German for UI text and school documentation.
 
-- Keep changes focused. Update README.md when setup or usage changes.
-- Never commit Wi-Fi or broker credentials. They live in
-  `include/secrets.h` (gitignored); keep `secrets.example.h` up to date.
-  Do not print credentials to serial.
-- When changing the MQTT interface, change it in `lib/Protocol/` and build
-  both: `pio run -e terminal` and `pio run -e office`.
-- When changing the ordering workflow, check: empty cart, single-item
-  order, multi-item order, submission blocked while an order is open,
-  submission enabled after both approval and rejection.
-- Report which checks were run. Testing on two real boards is a separate
-  verification step.
+- **Office · Illia** — `src/office/main.cpp`, build with `pio run -e office`.
+- **Terminal · Oleksandr** — `src/terminal/main.cpp`, build with `pio run -e terminal`.
+- **Shared protocol** — `lib/protokol/protokol.h`. Exchange JSON via local Mosquitto over Wi-Fi.
+
+## Order flow
+
+1. The touchscreen terminal sends its fixed workstation ID, order ID, and one or more items with positive quantities on `smart-atiw/bestellung`.
+2. The office lights the LED and shows the workstation, items, and quantities on the LCD. Three buttons cycle through items, approve, or reject the whole order.
+3. The office publishes the same ID and `angenommen` or `abgelehnt` on `smart-atiw/status`, then turns off the LED.
+4. Block new orders until the terminal displays a matching decision. Ignore duplicates and unrelated replies.

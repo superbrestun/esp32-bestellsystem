@@ -1,32 +1,45 @@
 # Smart-ATIW – Digitales Material-Bestellsystem
 
-Smart-ATIW ist ein Schulprojekt für den IT-Unterricht. Lernende sollen fehlende Bauteile direkt vom Arbeitsplatz aus beim Schulsekretariat anfragen können. Zwei ESP32 tauschen Bestellungen und Rückmeldungen über WLAN und MQTT aus.
+Smart-ATIW ist ein Schulprojekt für den IT-Unterricht. Lernende sollen Bauteile direkt am Arbeitsplatz bestellen können. Das Sekretariat entscheidet über die Bestellung und schickt die Antwort an das Terminal zurück.
 
-## Stand des Projekts
+## Aktueller Stand
 
-Der erste MQTT-Verbindungstest nutzt zwei Arduino-Sketches aus diesem Repository.
+Beide Stationen geben beim Start einmal ihren Namen im seriellen Monitor aus. Die Hauptschleife wartet jeweils 10 Millisekunden. WLAN, MQTT, die Bedienung der Geräte und die Bestelllogik sind noch nicht implementiert.
 
-| Sketch | Aufgabe |
-| --- | --- |
-| [Publisher/Publisher.ino](Publisher/Publisher.ino) | Sendet etwa einmal pro Sekunde einen festen Testwert per MQTT. |
-| [Subscriber/Subscriber.ino](Subscriber/Subscriber.ino) | Empfängt den Testwert und gibt ihn im seriellen Monitor aus. |
+| Station | Zuständig | Hardware | Quellcode |
+| --- | --- | --- | --- |
+| Sekretariat (`office`) | Illia | ESP32 mit kleinem LCD, drei Tasten und einer LED | [src/office/main.cpp](src/office/main.cpp) |
+| Bestellterminal (`terminal`) | Oleksandr | Elecrow CrowPanel 5″ (DIS07050H V3.0) mit ESP32-S3 und integriertem Touchscreen | [src/terminal/main.cpp](src/terminal/main.cpp) |
 
-Warenkorb, OLED-Anzeigen und Rückmeldungen aus dem Sekretariat sind für den Prototyp geplant.
+Die Pinbelegung im Sekretariat ist vorläufig. Das LCD-Modell und der GPIO für die LED sind noch offen.
 
-## MQTT-Verbindung testen
+## Mit PlatformIO starten
 
-Ihr braucht zwei ESP32 mit USB-Datenkabeln, ein WLAN und einen von beiden Geräten erreichbaren MQTT-Broker. Für den Verbindungstest reicht die serielle Ausgabe.
+Öffnet den Projektordner mit der [platformio.ini](platformio.ini) in VS Code mit PlatformIO. Beide Stationen verwenden Arduino C++. Jede PlatformIO-Umgebung wählt über `build_src_filter` den Quellordner der jeweiligen Station aus.
 
-1. Installiert in der **Arduino IDE** das Boardpaket **ESP32 von Espressif Systems** und die Bibliothek **PubSubClient**.
-2. Öffnet die beiden Sketches und tragt in jedem die WLAN-Daten für euren Testaufbau ein. Setzt `mqtt_broker` und `mqtt_port` passend zu eurem Broker.
-3. Tragt in beiden Sketches **denselben Wert für `topic`** ein, zum Beispiel `smart-atiw/demo/temperatur`. In der aktuellen Version unterscheiden sich die voreingestellten Topics.
-4. Übertragt den Publisher auf die erste ESP32 und den Subscriber auf die zweite.
-5. Öffnet den seriellen Monitor des Subscribers mit **115200 Baud**. Sobald beide Boards verbunden sind, sollte der Testwert etwa einmal pro Sekunde erscheinen.
+Führt im PlatformIO-Terminal den passenden Befehl aus, um die Firmware zu kompilieren. Dafür muss keine Platine angeschlossen sein.
 
-## Geplanter Ablauf der Bestellung
+| Station | Befehl zum Kompilieren | Erwartete Startmeldung |
+| --- | --- | --- |
+| Sekretariat | `pio run -e office` | `Sekretariatsstation gestartet.` |
+| Bestellterminal | `pio run -e terminal` | `Bestellterminal gestartet.` |
 
-1. Am **Bestellterminal** wählen die Lernenden Artikel und Mengen aus einem mehrseitigen Katalog. Sobald der Warenkorb mindestens eine Position enthält, können sie ihn als eine Bestellung absenden.
-2. Die **Sekretariatsstation** zeigt die Bestellung auf ihrem OLED-Display an. Bei längeren Bestellungen lässt sich die Liste per Taste durchblättern. Solange eine Bestellung offen ist, ist der Versand einer neuen Bestellung gesperrt.
-3. Das Sekretariat bestätigt oder lehnt die Bestellung per Taste ab. Das Bestellterminal zeigt die Entscheidung an und gibt den Versand wieder frei. Die Teile werden im Sekretariat abgeholt.
+Zum Prüfen der Startmeldung muss die passende Firmware bereits auf der Platine sein. Öffnet den seriellen Monitor am zugehörigen USB-Port mit **115200 Baud** und drückt kurz die Reset-Taste. Die Meldung erscheint im Monitor. Die Displays bleiben vorerst ungenutzt.
 
-Für diese Version sind zwei Topics vorgesehen. Das Bestellterminal veröffentlicht Aufträge als JSON auf `smart-atiw/bestellung` und hört auf `smart-atiw/status`. Die Sekretariatsstation liest das Bestelltopic und sendet ihre Rückmeldung mit der passenden Bestellnummer auf dem Statustopic. Als Broker ist ein lokaler Mosquitto-Server vorgesehen.
+## Geplanter Bestellablauf
+
+1. Am Touchscreen wählen die Lernenden mindestens einen Artikel aus und geben für jeden Artikel eine positive Stückzahl an. Nach dem Absenden sperrt das Terminal weitere Bestellungen.
+2. Im Sekretariat leuchtet die LED auf. Das LCD zeigt den Arbeitsplatz, den aktuellen Artikel und die Stückzahl. Mit der ersten Taste blättert das Sekretariat durch die Artikel.
+3. Mit der zweiten Taste nimmt das Sekretariat die gesamte Bestellung an, mit der dritten lehnt es sie ab. Die Station sendet die Entscheidung und schaltet anschließend die LED aus.
+4. Das Terminal zeigt die Entscheidung zur offenen Bestellung an und gibt danach den Versand wieder frei. Die Stationen ignorieren doppelte Nachrichten und Antworten mit einer fremden Bestell-ID.
+
+## Geplante MQTT-Nachrichten
+
+Die Stationen sollen JSON-Nachrichten über WLAN und einen lokalen Mosquitto-Broker austauschen. Die gemeinsamen Definitionen sind für [lib/protokol/protokol.h](lib/protokol/protokol.h) vorgesehen.
+
+| MQTT-Topic | Richtung | Inhalt |
+| --- | --- | --- |
+| `smart-atiw/bestellung` | Terminal → Sekretariat | Feste Arbeitsplatz-ID, Bestell-ID und Artikelliste mit Stückzahlen |
+| `smart-atiw/status` | Sekretariat → Terminal | Dieselbe Bestell-ID und der Status `angenommen` oder `abgelehnt` |
+
+Für den aktuellen Stand sind keine Zugangsdaten erforderlich. Für die spätere WLAN- und MQTT-Verbindung dient [include/secrets.example.h](include/secrets.example.h) als Vorlage. Speichert Zugangsdaten nur lokal in `include/secrets.h`. Git ignoriert diese Datei.
