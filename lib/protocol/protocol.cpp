@@ -5,18 +5,25 @@
 namespace Protocol {
 namespace {
 
-// Leere Texte und eingebettete Nullzeichen sind unzulässig.
+/// Vergleicht die Textlänge mit der Länge bis zum ersten Nullzeichen.
+/// @param text Zu prüfender Text, z. B. ein Artikelname.
+/// @return true für einen nicht leeren Text ohne eingebettete Nullzeichen, sonst false.
 bool isValidText(const String& text) {
     return text.length() > 0 && strlen(text.c_str()) == text.length();
 }
 
-// Nur „angenommen“ und „abgelehnt“ sind gültige Entscheidungen.
+/// Prüft die Schreibweise der Entscheidung des Sekretariats.
+/// @param status Status als Text.
+/// @return true nur für „angenommen“ oder „abgelehnt“, sonst false.
 bool isValidStatus(const String& status) {
     return isValidText(status) &&
            (status == STATUS_ACCEPTED || status == STATUS_REJECTED);
 }
 
-// Der Längenvergleich erkennt beim Kopieren abgeschnittene JSON-Texte.
+/// Kopiert einen JSON-Text und erkennt anhand der Länge, ob er abgeschnitten wurde.
+/// @param field JSON-Feld, das eine Zeichenkette enthalten soll.
+/// @param[out] output Kopierter Text. Auch bei einem Fehler kann sich der Inhalt ändern.
+/// @return true für einen vollständig kopierten, nicht leeren Text ohne Nullzeichen, sonst false.
 bool readText(JsonVariantConst field, String& output) {
     if (!field.is<const char*>()) {
         return false;
@@ -26,7 +33,11 @@ bool readText(JsonVariantConst field, String& output) {
     return output.length() == text.size() && isValidText(output);
 }
 
-// Übernimmt die Ausgabe nur, wenn das JSON vollständig ist und ins Größenlimit passt.
+/// Wandelt ein JSON-Dokument in kompakten Text um und prüft dessen Länge.
+/// @param doc JSON-Dokument mit den zu sendenden Daten.
+/// @param[out] json Fertiger JSON-Text. Bleibt bei einem Fehler unverändert.
+/// @return true bei vollständiger Ausgabe mit höchstens MAX_JSON_BYTES Bytes,
+///         false bei Speicherüberlauf, zu langer oder unvollständiger Ausgabe.
 bool writeJson(const JsonDocument& doc, String& json) {
     if (doc.overflowed()) {
         return false;
@@ -44,6 +55,11 @@ bool writeJson(const JsonDocument& doc, String& json) {
     return true;
 }
 
+/// Liest aufeinanderfolgende Ziffern von '0' bis '9'.
+/// @param data Puffer mit den JSON-Daten.
+/// @param length Gesamtzahl der Bytes im Puffer.
+/// @param[in,out] pos Startindex. Zeigt danach auf die erste Nichtziffer oder das Pufferende.
+/// @return true, wenn mindestens eine Ziffer gelesen wurde, sonst false.
 bool readDigits(const uint8_t* data, size_t length, size_t& pos) {
     const size_t start = pos;
     while (pos < length && data[pos] >= '0' && data[pos] <= '9') {
@@ -52,7 +68,14 @@ bool readDigits(const uint8_t* data, size_t length, size_t& pos) {
     return pos > start;
 }
 
-// Erst die Schreibweise prüfen. ArduinoJson würde etwa +1 und 01 als 1 einlesen.
+/// Prüft Vorzeichen, Ziffern, Nachkommastellen und Exponent einer JSON-Zahl.
+/// ArduinoJson würde etwa +1 und 01 als 1 einlesen.
+/// @param data Puffer mit den JSON-Daten.
+/// @param length Gesamtzahl der Bytes im Puffer.
+/// @param[in,out] pos Startindex der Zahl (pos < length). Steht bei Erfolg direkt
+///                     hinter der Zahl und kann auch bei einem Fehler vorrücken.
+/// @return true, wenn die Zahl gültig ist und ein Trennzeichen oder das Pufferende folgt,
+///         sonst false.
 bool readJsonNumber(const uint8_t* data, size_t length, size_t& pos) {
     if (data[pos] == '-') {
         ++pos;
@@ -84,7 +107,12 @@ bool readJsonNumber(const uint8_t* data, size_t length, size_t& pos) {
            next == ' ' || next == '\t' || next == '\r' || next == '\n';
 }
 
-// ArduinoJson akzeptiert auch unquotierte Schlüssel und einfache Anführungszeichen.
+/// Prüft Zahlen und Zeichenketten vor dem Einlesen mit ArduinoJson.
+/// So werden auch Schlüssel ohne doppelte Anführungszeichen abgewiesen.
+/// @param payload MQTT-Nutzdaten mit dem JSON-Text.
+/// @param length Anzahl der zu prüfenden Bytes.
+/// @return true, wenn die Vorprüfung keinen Fehler erkennt, sonst false.
+///         Die vollständige JSON-Struktur prüft anschließend ArduinoJson.
 bool hasValidJsonTokens(const uint8_t* payload, size_t length) {
     bool inString = false;
     bool afterString = false;
@@ -124,7 +152,8 @@ struct MqttPayloadReader {
     const uint8_t* data;
     size_t remaining;
 
-    // ArduinoJson erwartet am Ende der MQTT-Nutzdaten den Wert -1.
+    /// Liest ohne Parameter das nächste Byte aus data und verringert remaining um eins.
+    /// @return Das gelesene Byte (0 bis 255) oder -1, wenn keine Bytes mehr übrig sind.
     int read() {
         if (remaining == 0) {
             return -1;
@@ -134,7 +163,12 @@ struct MqttPayloadReader {
     }
 };
 
-// Beide Nachrichtentypen erfordern genau ein JSON-Objekt mit positiver Bestell-ID.
+/// Liest genau ein JSON-Objekt und erlaubt danach nur Leerraum.
+/// @param payload MQTT-Nutzdaten ohne erforderliches Nullzeichen am Ende.
+/// @param length Anzahl der Nutzbytes (1 bis MAX_JSON_BYTES).
+/// @param[out] doc Eingelesenes Dokument. Kann bei einem Fehler bereits verändert sein.
+/// @return true, wenn das Einlesen gelingt und „bestellId“ eine positive Ganzzahl
+///         im Wertebereich von uint32_t ist, sonst false.
 bool readJson(const uint8_t* payload, size_t length, JsonDocument& doc) {
     if (!payload || length == 0 || length > MAX_JSON_BYTES || !hasValidJsonTokens(payload, length)) {
         return false;
@@ -154,7 +188,11 @@ bool readJson(const uint8_t* payload, size_t length, JsonDocument& doc) {
 
 } // namespace
 
-// Nur die ersten itemCount Einträge des Arrays gehören zur Bestellung.
+/// Prüft die Bestellung und schreibt die ersten itemCount Artikel als JSON.
+/// @param order Bestellung mit positiver ID, Arbeitsplatz und 1 bis MAX_ITEMS Artikeln.
+///              Jeder Artikel braucht einen Namen und eine positive Menge.
+/// @param[out] json JSON-Text für das Sekretariat. Bleibt bei einem Fehler unverändert.
+/// @return true, wenn die Bestellung gültig ist und vollständig geschrieben wurde, sonst false.
 bool serializeOrder(const Order& order, String& json) {
     if (order.orderId == 0 || !isValidText(order.workstation) ||
         order.itemCount == 0 || order.itemCount > MAX_ITEMS) {
@@ -177,7 +215,11 @@ bool serializeOrder(const Order& order, String& json) {
     return writeJson(doc, json);
 }
 
-// Ein einziger ungültiger Artikel macht die gesamte Bestellung ungültig.
+/// Liest eine Bestellung und prüft die Bestell-ID, den Arbeitsplatz und jeden Artikel.
+/// @param payload MQTT-Nutzdaten vom Terminal. Ein Nullzeichen am Ende ist nicht nötig.
+/// @param length Anzahl der Nutzbytes (1 bis MAX_JSON_BYTES).
+/// @param[out] order Vollständige Bestellung. Bleibt bei einem Fehler unverändert.
+/// @return true bei einer gültigen Bestellung mit 1 bis MAX_ITEMS Artikeln, sonst false.
 bool deserializeOrder(const uint8_t* payload, size_t length, Order& order) {
     JsonDocument doc;
     if (!readJson(payload, length, doc)) {
@@ -210,7 +252,10 @@ bool deserializeOrder(const uint8_t* payload, size_t length, Order& order) {
     return true;
 }
 
-// Die Entscheidung gilt für alle Artikel derselben Bestell-ID.
+/// Prüft die Entscheidung für die gesamte Bestellung und schreibt sie mit der ID als JSON.
+/// @param response Positive Bestell-ID und Status „angenommen“ oder „abgelehnt“.
+/// @param[out] json JSON-Text für das Terminal. Bleibt bei einem Fehler unverändert.
+/// @return true, wenn ID und Status gültig sind und vollständig geschrieben wurden, sonst false.
 bool serializeOrderStatus(const OrderStatus& response, String& json) {
     if (response.orderId == 0 || !isValidStatus(response.status)) {
         return false;
@@ -221,7 +266,12 @@ bool serializeOrderStatus(const OrderStatus& response, String& json) {
     return writeJson(doc, json);
 }
 
-// Prüft ID und Status unabhängig davon, welche Bestellung am Terminal offen ist.
+/// Liest die Entscheidung des Sekretariats. Das Terminal gleicht die ID mit der offenen Bestellung ab.
+/// @param payload MQTT-Nutzdaten mit Bestell-ID und Status.
+/// @param length Anzahl der Nutzbytes (1 bis MAX_JSON_BYTES).
+/// @param[out] response Eingelesene Entscheidung. Bleibt bei einem Fehler unverändert.
+/// @return true bei einer gültigen Nachricht mit positiver ID und dem Status
+///         „angenommen“ oder „abgelehnt“, sonst false.
 bool deserializeOrderStatus(const uint8_t* payload, size_t length, OrderStatus& response) {
     JsonDocument doc;
     OrderStatus parsed;
